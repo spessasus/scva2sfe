@@ -182,9 +182,13 @@ export function buildSoundBank(bank: Bank, audio: Record<string, Float32Array>, 
                 : raw;
         const filtered = s.fir ? interpolationFilter(smooth, s.fir, loopStart, s.loop_end, alternate) : smooth;
         const gain = s.gain ?? bank.sample_gain;
-        const data = new Float32Array(pad + filtered.length);
-        for (let i = 0; i < filtered.length; i++) data[pad + i] = filtered[i] * gain;
-        sample.setAudioData(data, bank.sample_rate);
+        // Core stores audio given as floats in SFe as 32-bit floats, so the points go in as 16-bit, rounded like
+        // core's own 16-bit WAV writer
+        const points = new Int16Array(pad + filtered.length);
+        for (let i = 0; i < filtered.length; i++) {
+            points[pad + i] = Math.max(-32768, Math.min(32767, Math.floor(filtered[i] * gain * 32768 + 0.5)));
+        }
+        sample.setRawData(points);
         return sample;
     });
 
@@ -339,11 +343,8 @@ export async function writeVorbisBank(data: ArrayBuffer, encode: VorbisEncoder, 
     for (let i = 0; i < long.length; i += batch) {
         const part = long.slice(i, i + batch);
         const encoded = await Promise.all(part.map((s) => encode(s.getAudioData(), s.sampleRate)));
-        part.forEach((s, j) => s.setCompressedData(encoded[j]));
+        part.forEach((s, j) => s.setRawData(encoded[j], s.sampleLength));
     }
-    // The writer keeps one byte offset for all samples and starts a PCM sample at offset / 2: after an Ogg stream of
-    // odd length a PCM sample would read one byte shifted, so every PCM sample goes first (syxg2sfe found this)
-    soundBank.samples.sort((a, b) => Number(a.isCompressed) - Number(b.isCompressed));
     (options.log ?? (() => undefined))(`${long.length} of ${soundBank.samples.length} samples compressed`);
     return soundBank.writeSFe({ rf64: false });
 }

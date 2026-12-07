@@ -18,7 +18,7 @@
     "node": ">=26"
   },
   "dependencies": {
-    "spessasynth_core": "^4.4.12"
+    "spessasynth_core": "^4.4.16"
   },
   "devDependencies": {
     "@types/node": "^26.6.6",
